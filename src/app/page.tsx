@@ -1,4 +1,3 @@
-import React from "react";
 import { About } from "@/components/sections/about";
 import { AboutPreview } from "@/components/sections/about-preview";
 import { Contact } from "@/components/sections/contact";

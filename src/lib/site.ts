@@ -31,3 +31,17 @@ export const NAV_LINKS = [
   { label: "Projects", href: "#projects" },
   { label: "Contact", href: "#contact" },
 ] as const;
+
+/**
+ * Resume PDF settings.
+ *
+ * `url` must point at a file inside `public/`. `layout.tsx` checks for the
+ * file at build time: if it is missing, a warning is logged and the Navbar
+ * renders a disabled button instead of a broken download link.
+ */
+export const RESUME = {
+  /** Public URL of the resume PDF (served from `public/`). */
+  url: "/resume/Tariqul-Islam-Howlader-Resume.pdf",
+  /** File name browsers use when saving the download. */
+  filename: "Tariqul-Islam-Howlader-Resume.pdf",
+} as const;

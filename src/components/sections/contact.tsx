@@ -22,6 +22,15 @@ import { cn } from "@/lib/utils";
 /** Set in `.env` as NEXT_PUBLIC_API_BASE_URL (e.g. http://localhost:8000). */
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 
+/** Operation label used in log lines — message content is never logged. */
+const CONTACT_OPERATION = "POST /api/contact";
+
+if (!API_BASE_URL && process.env.NODE_ENV !== "production") {
+  console.warn(
+    `[contact] NEXT_PUBLIC_API_BASE_URL is not set — ${CONTACT_OPERATION} cannot be sent.`,
+  );
+}
+
 type FieldName = keyof ContactFormValues;
 type FormErrors = Partial<Record<FieldName, string>>;
 type Status = "idle" | "submitting" | "success" | "error";
@@ -126,6 +135,9 @@ export function Contact() {
     }
 
     if (!API_BASE_URL) {
+      console.error(
+        `[contact] ${CONTACT_OPERATION} not sent: NEXT_PUBLIC_API_BASE_URL is not configured.`,
+      );
       setStatus("error");
       setFeedback(
         `The contact service is not configured yet. Please email me directly at ${SITE.email}.`
@@ -135,6 +147,11 @@ export function Contact() {
 
     setStatus("submitting");
     setFeedback("");
+
+    const startedAt = performance.now();
+    // Set when the server responds but rejects the request, so the catch
+    // block can log the HTTP status without double-logging.
+    let httpFailure = "";
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/contact`, {
@@ -154,14 +171,26 @@ export function Contact() {
         data && typeof data === "object" ? (data as { success?: boolean; error?: string }) : null;
 
       if (!response.ok || !payload?.success) {
+        httpFailure = response.ok ? "API reported failure" : `HTTP ${response.status}`;
         throw new Error(payload?.error ?? "Something went wrong. Please try again.");
       }
 
+      console.info(
+        `[contact] ${CONTACT_OPERATION} succeeded (${Math.round(performance.now() - startedAt)}ms).`,
+      );
       setStatus("success");
       setFeedback("Thanks — your message has been sent. I'll get back to you soon.");
       setValues(EMPTY_VALUES);
       setErrors({});
     } catch (error) {
+      const reason =
+        httpFailure ||
+        (error instanceof Error ? `${error.name}: ${error.message}` : "unknown error");
+      console.error(
+        `[contact] ${CONTACT_OPERATION} failed after ${Math.round(
+          performance.now() - startedAt,
+        )}ms — ${reason}.`,
+      );
       setStatus("error");
       if (error instanceof DOMException && error.name === "TimeoutError") {
         setFeedback("The request timed out. Please try again.");

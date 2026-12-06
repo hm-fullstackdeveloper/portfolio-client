@@ -1,55 +1,101 @@
 "use client";
 
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Download, Eye, Menu, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { NAV_LINKS, SITE } from "@/lib/site";
+import { NAV_LINKS, RESUME, SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
-/**
- * The resume file has not been provided yet. Once the real PDF is added to
- * `public/`, set this to its path (e.g. "/resume.pdf") and the button turns
- * into a working download link — no other changes needed.
- *
- * While empty, the button renders in a disabled state so no broken or
- * fake download URL is ever shipped.
- */
-const RESUME_URL = "";
+/** Section ids the Navbar tracks, in page order: ["home", "about", ...]. */
+const SECTION_IDS = NAV_LINKS.map(({ href }) => href.slice(1));
 
-export function Navbar() {
+type NavbarProps = {
+  /** Whether the resume PDF exists — checked once in `layout.tsx`. */
+  resumeAvailable?: boolean;
+};
+
+export function Navbar({ resumeAvailable = true }: NavbarProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [activeId, setActiveId] = useState("home");
+  const headerRef = useRef<HTMLElement>(null);
 
-  // Follow the URL hash (e.g. /#projects) so the active link updates after
-  // a navigation. State is only set from the event handler, never
-  // synchronously inside the effect.
+  // Highlight the section the user is currently looking at.
+  //
+  // A single scroll-position sync replaces the old `hashchange` listener and
+  // IntersectionObserver, because both missed real cases:
+  //  - Next.js navigates with `history.pushState`, so `hashchange` never
+  //    fires for same-page nav clicks;
+  //  - `#home` wraps the entire page, so it stops intersecting (and stops
+  //    being re-reported) as soon as the page is scrolled — the underline
+  //    then got stuck on some other section.
+  // Position-based sync also covers direct URLs, refresh, back/forward and
+  // plain scrolling, with exactly one link active at any time.
   useEffect(() => {
-    const syncFromHash = () => {
-      setActiveId(window.location.hash.slice(1) || "home");
+    const threshold = (headerRef.current?.offsetHeight ?? 64) + 96;
+
+    const resolveActiveId = () => {
+      const lastId = SECTION_IDS[SECTION_IDS.length - 1];
+      const lastSection = document.getElementById(lastId);
+      const atPageBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      // At the very bottom of the page the last section wins — its top may
+      // never cross the threshold above. Only applies when that section
+      // actually exists and is on screen (e.g. not on the 404 page).
+      if (
+        atPageBottom &&
+        lastSection &&
+        lastSection.getBoundingClientRect().top < window.innerHeight
+      ) {
+        return lastId;
+      }
+
+      // Otherwise: the last section whose top has passed under the header.
+      let active = SECTION_IDS[0];
+      let closestTop = -Infinity;
+      for (const id of SECTION_IDS) {
+        const section = document.getElementById(id);
+        if (!section) continue;
+        const top = section.getBoundingClientRect().top;
+        if (top <= threshold && top > closestTop) {
+          closestTop = top;
+          active = id;
+        }
+      }
+      return active;
     };
-    window.addEventListener("hashchange", syncFromHash);
-    return () => window.removeEventListener("hashchange", syncFromHash);
-  }, []);
 
-  // Highlight the section currently in view as the user scrolls the page.
-  useEffect(() => {
-    const sections = NAV_LINKS.map(({ href }) =>
-      document.getElementById(href.slice(1))
-    ).filter((section): section is HTMLElement => section !== null);
-    if (sections.length === 0) return;
+    let frame = 0;
+    let mounted = true;
+    const sync = () => {
+      frame = 0;
+      if (!mounted) return;
+      setActiveId((previous) => {
+        const next = resolveActiveId();
+        return next === previous ? previous : next;
+      });
+    };
+    // Coalesce scroll events to one measurement per animation frame.
+    const scheduleSync = () => {
+      if (!mounted || frame) return;
+      frame = window.requestAnimationFrame(sync);
+    };
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) setActiveId(entry.target.id);
-        });
-      },
-      { rootMargin: "-20% 0px -70% 0px" }
-    );
-    sections.forEach((section) => observer.observe(section));
+    window.addEventListener("scroll", scheduleSync, { passive: true });
+    window.addEventListener("resize", scheduleSync);
+    // Late layout shifts (web fonts, images) move sections without firing
+    // a scroll event, so re-check once everything has settled.
+    window.addEventListener("load", scheduleSync);
+    document.fonts?.ready.then(scheduleSync).catch(() => undefined);
+    sync();
 
-    return () => observer.disconnect();
+    return () => {
+      mounted = false;
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", scheduleSync);
+      window.removeEventListener("resize", scheduleSync);
+      window.removeEventListener("load", scheduleSync);
+    };
   }, []);
 
   // Let keyboard users dismiss the open mobile menu.
@@ -64,18 +110,41 @@ export function Navbar() {
 
   const closeMenu = () => setIsMenuOpen(false);
 
-  const resumeControl = RESUME_URL ? (
-    <a
-      href={RESUME_URL}
-      download
-      className={cn(buttonVariants({ variant: "default", size: "lg" }), "w-full px-4 md:w-auto")}
-    >
-      Resume
-    </a>
+  // Download opens the real PDF with a professional filename; View opens
+  // it in a new tab. If the file is missing, `layout.tsx` has already
+  // logged a warning — we render a disabled button rather than a link
+  // that would 404.
+  const resumeControl = resumeAvailable ? (
+    <>
+      <a
+        href={RESUME.url}
+        download={RESUME.filename}
+        className={cn(
+          buttonVariants({ variant: "default", size: "lg" }),
+          "w-full gap-2 px-4 md:w-auto",
+        )}
+      >
+        <Download aria-hidden="true" />
+        Resume
+      </a>
+      <a
+        href={RESUME.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="View resume (opens in a new tab)"
+        className={cn(
+          buttonVariants({ variant: "outline", size: "lg" }),
+          "w-full gap-2 px-4 md:w-auto",
+        )}
+      >
+        <Eye aria-hidden="true" />
+        View
+      </a>
+    </>
   ) : (
     <Button variant="default" size="lg" disabled className="w-full px-4 md:w-auto">
       Resume
-      <span className="sr-only"> (coming soon)</span>
+      <span className="sr-only"> (resume PDF not available)</span>
     </Button>
   );
 
@@ -109,7 +178,10 @@ export function Navbar() {
     });
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border bg-background/80 backdrop-blur-md">
+    <header
+      ref={headerRef}
+      className="sticky top-0 z-50 w-full border-b border-border bg-background/80 backdrop-blur-md"
+    >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link
           href="/"
@@ -148,7 +220,9 @@ export function Navbar() {
       >
         <nav aria-label="Mobile" className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-4 sm:px-6">
           {renderLinks(true)}
-          <div className="mt-2 border-t border-border/70 pt-4">{resumeControl}</div>
+          <div className="mt-2 flex flex-col gap-2 border-t border-border/70 pt-4">
+            {resumeControl}
+          </div>
         </nav>
       </div>
     </header>
