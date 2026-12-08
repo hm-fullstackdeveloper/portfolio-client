@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import {
   AlertCircle,
@@ -27,7 +27,7 @@ const CONTACT_OPERATION = "POST /api/contact";
 
 if (!API_BASE_URL && process.env.NODE_ENV !== "production") {
   console.warn(
-    `[contact] NEXT_PUBLIC_API_BASE_URL is not set — ${CONTACT_OPERATION} cannot be sent.`,
+    `[CONTACT] NEXT_PUBLIC_API_BASE_URL is not set — ${CONTACT_OPERATION} cannot be sent.`,
   );
 }
 
@@ -103,6 +103,10 @@ export function Contact() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [status, setStatus] = useState<Status>("idle");
   const [feedback, setFeedback] = useState("");
+  // Synchronous in-flight guard: React state updates are async, so a rapid
+  // double-submit could slip past the `status` check. This ref flips
+  // immediately and blocks every submit until the request settles.
+  const inFlightRef = useRef(false);
 
   const handleChange =
     (field: FieldName) =>
@@ -124,19 +128,26 @@ export function Contact() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     // Guard against duplicate submissions while one is in flight.
-    if (status === "submitting") return;
+    // `status` covers re-renders; the ref blocks same-tick double fires.
+    if (status === "submitting" || inFlightRef.current) return;
+    console.log("[CONTACT] Form submitted");
 
     const validationErrors = validate(values);
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) {
+      console.error(
+        "[CONTACT ERROR] Validation failed",
+        Object.keys(validationErrors).join(", "),
+      );
       setStatus("idle");
       setFeedback("");
       return;
     }
+    console.log("[CONTACT] Validation passed");
 
     if (!API_BASE_URL) {
       console.error(
-        `[contact] ${CONTACT_OPERATION} not sent: NEXT_PUBLIC_API_BASE_URL is not configured.`,
+        `[CONTACT ERROR] ${CONTACT_OPERATION} not sent: NEXT_PUBLIC_API_BASE_URL is not configured.`,
       );
       setStatus("error");
       setFeedback(
@@ -147,6 +158,7 @@ export function Contact() {
 
     setStatus("submitting");
     setFeedback("");
+    inFlightRef.current = true;
 
     const startedAt = performance.now();
     // Set when the server responds but rejects the request, so the catch
@@ -154,6 +166,7 @@ export function Contact() {
     let httpFailure = "";
 
     try {
+      console.log(`[CONTACT] API request started (${CONTACT_OPERATION})`);
       const response = await fetch(`${API_BASE_URL}/api/contact`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -165,18 +178,32 @@ export function Contact() {
         }),
         signal: AbortSignal.timeout(10_000),
       });
+      console.log(
+        `[CONTACT] API response received status=${response.status} (${Math.round(
+          performance.now() - startedAt
+        )}ms)`
+      );
 
       const data: unknown = await response.json().catch(() => null);
       const payload =
-        data && typeof data === "object" ? (data as { success?: boolean; error?: string }) : null;
+        data && typeof data === "object"
+          ? (data as { success?: boolean; error?: string; notification?: string })
+          : null;
 
       if (!response.ok || !payload?.success) {
         httpFailure = response.ok ? "API reported failure" : `HTTP ${response.status}`;
         throw new Error(payload?.error ?? "Something went wrong. Please try again.");
       }
 
-      console.info(
-        `[contact] ${CONTACT_OPERATION} succeeded (${Math.round(performance.now() - startedAt)}ms).`,
+      if (payload.notification === "failed") {
+        // The message WAS saved — only the notification email failed.
+        console.warn(
+          "[CONTACT] Message saved, but the notification email could not be sent."
+        );
+      }
+
+      console.log(
+        `[CONTACT] ${CONTACT_OPERATION} succeeded (${Math.round(performance.now() - startedAt)}ms).`
       );
       setStatus("success");
       setFeedback("Thanks — your message has been sent. I'll get back to you soon.");
@@ -187,9 +214,9 @@ export function Contact() {
         httpFailure ||
         (error instanceof Error ? `${error.name}: ${error.message}` : "unknown error");
       console.error(
-        `[contact] ${CONTACT_OPERATION} failed after ${Math.round(
-          performance.now() - startedAt,
-        )}ms — ${reason}.`,
+        `[CONTACT ERROR] API request failed after ${Math.round(
+          performance.now() - startedAt
+        )}ms — ${reason}.`
       );
       setStatus("error");
       if (error instanceof DOMException && error.name === "TimeoutError") {
@@ -201,6 +228,8 @@ export function Contact() {
       } else {
         setFeedback("Something went wrong. Please try again.");
       }
+    } finally {
+      inFlightRef.current = false;
     }
   };
 
