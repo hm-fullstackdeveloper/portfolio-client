@@ -7,6 +7,10 @@ import { SectionHeading } from "@/components/sections/section-heading";
 import { PROJECTS } from "@/lib/data";
 import type { Project } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import booknookScreenshot from "../../../public/website-screensort/BookNook Portfolio Showcase-2.png"
+import wedplanScreenshot from "../../../public/website-screensort/WedPlan_ Your Perfect Wedding.png"
+
+
 
 /** Placeholder artwork per project until real screenshots are provided. */
 const PROJECT_ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
@@ -38,13 +42,18 @@ function ProjectCard({ project, index }: { project: Project; index: number }) {
   const Icon = PROJECT_ICONS[project.id] ?? BookOpen;
   const number = String(index + 1).padStart(2, "0");
 
+const PROJECT_SCREENSHOTS: Record<string, typeof booknookScreenshot> = {
+  booknook: booknookScreenshot,
+  wedplan: wedplanScreenshot,
+};
+  const screenshot = PROJECT_SCREENSHOTS[project.id];
   return (
     <article className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card transition-all duration-300 hover:-translate-y-1 hover:border-foreground/20">
       {/* Screenshot — placeholder until a real image path is configured. */}
       <div className="relative aspect-video overflow-hidden border-b border-border bg-linear-to-br from-muted to-background">
-        {project.image ? (
+        {screenshot ? (
           <Image
-            src={project.image}
+            src={screenshot}
             alt={`${project.title} screenshot`}
             fill
             sizes="(max-width: 1024px) 100vw, 50vw"
