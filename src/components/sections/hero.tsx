@@ -5,6 +5,8 @@ import { GitHubIcon, LinkedInIcon } from "@/components/ui/icons";
 import { ABOUT } from "@/lib/data";
 import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
+import photo from "../../../public/photo/Home_Portrait (1).png";
+
 
 const SOCIAL_LINKS = [
   { label: "GitHub", href: SITE.github, icon: GitHubIcon },
@@ -73,27 +75,21 @@ export function Hero() {
 
           {/* Profile photo — placeholder until a real image is provided. */}
           <div className="mx-auto w-full max-w-xs sm:max-w-sm lg:mx-0 lg:max-w-none">
-            <div className="relative aspect-[4/5] overflow-hidden rounded-2xl border border-border bg-muted/40">
-              {ABOUT.photo.src ? (
-                <Image
-                  src={ABOUT.photo.src}
-                  alt={ABOUT.photo.alt}
-                  fill
-                  sizes="(max-width: 1024px) 100vw, 33vw"
-                  className="object-cover"
-                />
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
-                  <span
-                    aria-hidden="true"
-                    className="flex size-24 items-center justify-center rounded-full border border-border bg-background text-3xl font-semibold text-muted-foreground"
-                  >
-                    TI
-                  </span>
-                  <p className="text-sm text-muted-foreground">Professional photo coming soon</p>
-                </div>
-              )}
-            </div>
+                    <div className="mx-auto w-full max-w-xs lg:mx-0 lg:max-w-none">
+                      <div className="relative aspect-[4/5] overflow-hidden rounded-2xl border border-border bg-muted/40">
+                        <Image
+                          src={photo}
+                          alt={
+                            ABOUT.photo.alt ||
+                            "Tariqul Islam Howlader - Full-Stack Web Developer"
+                          }
+                          fill
+                          priority
+                          sizes="(max-width: 1024px) 100vw, 18rem"
+                          className="object-cover"
+                        />
+                      </div>
+                    </div>
           </div>
         </div>
       </div>
