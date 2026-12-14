@@ -42,7 +42,8 @@ export const ABOUT: AboutContent = {
       description: "My career goal: a full-time developer role building meaningful products.",
     },
   ],
-  educationNote: "Education details will be added here once verified.",
+  educationNote:
+    "Bachelor of Arts (B.A.) — Hella Uddin Ahmed Degree College · Graduated 2024 · CGPA 2.99",
 };
 
 /**
